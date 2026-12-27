@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mes sous</title>
+<meta name="claude:search" content="Suivi de dépenses simple pour étudiants. On saisit ses paiements à la main, on voit le total du mois et de l'année et ce qu'il reste sur son budget.">
+<style>
+:root{color-scheme:light;--bg:#eef6f2;--card:#fff;--ink:#10261f;--mute:#557067;--acc:#0b7a55;--on:#fff;--bad:#b3261e;--line:#cfe0d8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1d18;--card:#182a23;--ink:#e8f3ee;--mute:#9bb5ab;--acc:#4fd0a0;--on:#06231a;--bad:#ff8a80;--line:#2b443a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1d18;--card:#182a23;--ink:#e8f3ee;--mute:#9bb5ab;--acc:#4fd0a0;--on:#06231a;--bad:#ff8a80;--line:#2b443a}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1rem}
+h1{font-size:1.1rem;margin:0}#annee{font-size:1.2rem}.big{font-size:3.2rem;font-weight:800;margin:.2rem 0}
+.mute{color:var(--mute)}.over{color:var(--bad)}
+.box{background:var(--card);border-radius:12px;padding:1rem;margin:.8rem 0}
+input,select,button{font:inherit;width:100%;padding:.65rem;margin:.25rem 0;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{background:var(--acc);color:var(--on);border:0;font-weight:700}
+table{width:100%;border-collapse:collapse}td{padding:.45rem 0;border-bottom:1px solid var(--line)}td+td{text-align:right}
+[aria-pressed=true]{outline:3px solid var(--ink)}
+td button{width:auto;background:none;color:var(--mute);padding:.2rem .5rem}
+nav{margin-bottom:.8rem}#burger{display:block;margin-left:auto;width:auto;padding:.4rem .8rem;font-size:1.4rem}button:disabled{opacity:.45}
+:root[data-skin=violet]{--acc:#6d3fd1;--on:#fff}:root[data-skin=rose]{--acc:#b8296b;--on:#fff}:root[data-skin=bleu]{--acc:#1d5fc4;--on:#fff}
+:root[data-skin]{--bg:color-mix(in srgb,var(--acc) 14%,var(--card))}
+h1,.big,#annee{color:var(--acc)}.box{border-top:5px solid var(--acc)}body{background:linear-gradient(color-mix(in srgb,var(--acc) 22%,var(--bg)),var(--bg) 20rem) var(--bg) no-repeat;min-height:100vh}input,select{border:2px solid color-mix(in srgb,var(--acc) 45%,var(--line))}
+</style>
+</head>
+<body>
+<main>
+<header style="display:flex;align-items:center;justify-content:space-between"><h1>Mes sous</h1><button id="burger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu">☰</button></header>
+<nav id="menu" hidden><button data-tab="formules">Formules</button><button data-tab="apparence">Apparence</button><button data-tab="installer">Ajouter à l’écran d’accueil</button></nav>
+<div class="box" id="installer" hidden>
+<p><b>iPhone (Safari)</b> : touche le bouton Partager, puis « Sur l’écran d’accueil », puis « Ajouter ».</p>
+<p><b>Android (Chrome)</b> : touche le menu ⋮, puis « Ajouter à l’écran d’accueil », puis confirme.</p>
+</div>
+<div class="box" id="formules" hidden>
+<button data-plan="15">Gratuit : 15 par mois, 0 €</button>
+<button data-plan="50">Plus : 50 par mois, 1,99 €/mois</button>
+<button data-plan="100">Pro : 100 par mois, 3,99 €/mois</button>
+<div class="mute">Démo : aucun argent n’est prélevé.</div>
+</div>
+<div class="box" id="apparence" hidden>
+<div class="mute" id="verrou"></div>
+<button data-skin="">Vert (de base)</button><button data-skin="violet">Violet</button><button data-skin="rose">Rose</button><button data-skin="bleu">Bleu</button>
+</div>
+<div class="big" id="mois">0 €</div>
+<div id="reste" class="mute"></div>
+<div id="annee" class="mute"></div>
+<div id="quota" class="mute" role="status"></div>
+<form class="box" id="f">
+<input id="quoi" placeholder="Qu’as-tu payé ?" aria-label="Dépense" required>
+<input id="combien" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="Montant en €" aria-label="Montant" required>
+<select id="cat" aria-label="Catégorie"><option>Nourriture</option><option>Transport</option><option>Loisirs</option><option>Études</option><option>Autre</option></select>
+<input id="date" type="date" aria-label="Date" required>
+<button>Ajouter le paiement</button>
+</form>
+<label class="mute">Budget du mois (€)<input id="budget" type="number" min="0" inputmode="decimal"></label>
+<div class="box"><table id="liste"></table></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let d={items:[],budget:0};
+try{d=JSON.parse(localStorage.getItem('messous'))||d}catch(e){}
+const save=()=>{try{localStorage.setItem('messous',JSON.stringify(d))}catch(e){}};
+const eur=n=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
+const n=new Date();
+const today=new Date(n-n.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('date').value=today;$('budget').value=d.budget||'';
+const all=s=>document.querySelectorAll(s);
+const menu=open=>{$('menu').hidden=!open;$('burger').setAttribute('aria-expanded',open)};
+$('burger').onclick=()=>menu($('menu').hidden);
+all('[data-tab]').forEach(b=>b.onclick=()=>{menu(false);['formules','apparence','installer'].forEach(id=>$(id).hidden=id!==b.dataset.tab||!$(id).hidden)});
+all('[data-plan]').forEach(b=>b.onclick=()=>{d.plan=+b.dataset.plan;save();render()});
+all('button[data-skin]').forEach(b=>b.onclick=()=>{d.skin=b.dataset.skin;save();render()});
+const nb=m=>d.items.filter(i=>i.date.startsWith(m)).length;
+function render(){
+  const u=nb(today.slice(0,7)),max=d.plan||15;
+  $('quota').textContent=u+' / '+max+' dépenses utilisées ce mois-ci';
+  $('quota').className=u>=max?'over':'mute';
+  const paid=max>15,root=document.documentElement;
+  if(paid&&d.skin)root.dataset.skin=d.skin;else delete root.dataset.skin;
+  all('button[data-skin]').forEach(b=>b.disabled=!paid);
+  $('verrou').textContent=paid?'Choisis ta couleur.':'Réservé aux formules Plus et Pro.';
+  all('[data-plan]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.plan===max));
+  const sum=p=>d.items.filter(i=>i.date.startsWith(p)).reduce((s,i)=>s+i.val,0);
+  const m=sum(today.slice(0,7)),r=d.budget-m;
+  $('mois').textContent=eur(m);
+  if(d.budget){$('mois').textContent+=' /';const s=document.createElement('span');s.textContent=' '+eur(d.budget);s.style.cssText='font-size:.4em';$('mois').style.whiteSpace='nowrap';$('mois').append(s)}
+  $('reste').textContent=d.budget?(r>=0?'Il te reste '+eur(r)+' ce mois-ci':'Budget dépassé de '+eur(-r)):'dépensés ce mois-ci';
+  $('reste').className=d.budget&&r<0?'over':'mute';
+  $('annee').textContent='Cette année : '+eur(sum(today.slice(0,4)));
+  const t=$('liste');t.textContent='';
+  if(!d.items.length){t.insertRow().insertCell().textContent='Ajoute ton premier paiement ci-dessus.';return}
+  [...d.items].sort((a,b)=>b.date.localeCompare(a.date)).forEach(i=>{
+    const row=t.insertRow();
+    row.insertCell().textContent=i.quoi+' ('+i.cat+', '+i.date.split('-').reverse().join('/')+')';
+    const c=row.insertCell();c.textContent=eur(i.val);
+    const b=document.createElement('button');b.textContent='✕';b.setAttribute('aria-label','Supprimer');
+    b.onclick=()=>{d.items.splice(d.items.indexOf(i),1);save();render()};
+    c.append(b);
+  });
+}
+$('f').onsubmit=e=>{e.preventDefault();
+  const max=d.plan||15;
+  if(nb($('date').value.slice(0,7))>=max){$('quota').textContent='Limite de '+max+' atteinte pour ce mois. '+(max<100?'Change de formule pour en ajouter.':'C’est le maximum.');$('quota').className='over';return}
+  d.items.push({quoi:$('quoi').value,val:+$('combien').value,cat:$('cat').value,date:$('date').value});
+  save();$('quoi').value=$('combien').value='';render()};
+$('budget').oninput=e=>{d.budget=+e.target.value;save();render()};
+render();
+</script>
+</body>
+</html>
